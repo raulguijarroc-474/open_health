@@ -1507,6 +1507,11 @@ struct DayReportView: View {
     /// the main thread: a night carries its full signal series.
     private var exportMenu: some View {
         Menu {
+            if tab == .sleep {
+                Button { export(share: true, diaryOnly: true) } label: {
+                    Label("Guardar noche para Tu Diario", systemImage: "moon.stars")
+                }
+            }
             Button { export(share: false) } label: { Label("Copy JSON", systemImage: "doc.on.doc") }
             Button { export(share: true) } label: { Label("Share JSON…", systemImage: "square.and.arrow.up") }
         } label: {
@@ -1520,7 +1525,7 @@ struct DayReportView: View {
         .accessibilityLabel(exportNote ?? "Export \(tab.rawValue.lowercased()) data as JSON")
     }
 
-    private func export(share: Bool) {
+    private func export(share: Bool, diaryOnly: Bool = false) {
         let summary = analysis?.summary ?? s
         let selected = tab
         Task {
@@ -1528,6 +1533,7 @@ struct DayReportView: View {
             let result: Result<URL?, Error> = await Task.detached {
                 Result {
                     if payload.isEmpty { return nil }
+                    if diaryOnly { return try payload.writeDiaryNight() }
                     if share { return try payload.writeTemporaryFile() }
                     DayExport.copyToPasteboard(try payload.json())
                     return nil

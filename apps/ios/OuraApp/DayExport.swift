@@ -91,6 +91,39 @@ struct DayExport: Encodable {
 
     var isEmpty: Bool { sleep == nil && activity == nil }
 
+    /// The diary needs only the bounds and duration of one night.
+    func writeDiaryNight() throws -> URL {
+        guard let section = sleep else { throw CocoaError(.fileWriteUnknown) }
+        struct Bounds: Encodable {
+            var start: String?
+            var end: String?
+            var start_unix: Int64?
+            var end_unix: Int64?
+            var wake_ymd: String?
+            var in_bed_h: Double?
+            var staging_complete: Bool?
+        }
+        struct Minutes: Encodable { let asleep_min: Double }
+        struct Sleep: Encodable { let night: Bounds; let metrics: Minutes? }
+        struct Report: Encodable {
+            let kind = "sleep"
+            let day: String
+            let timezone: String
+            let sleep: Sleep
+        }
+        let n = section.night
+        let bounds = Bounds(start: n.start, end: n.end, start_unix: n.start_unix,
+                            end_unix: n.end_unix, wake_ymd: n.wake_ymd,
+                            in_bed_h: n.in_bed_h, staging_complete: n.staging_complete)
+        let minutes = n.staging_complete == false ? nil : section.metrics.map { Minutes(asleep_min: $0.asleep_min) }
+        let report = Report(day: day, timezone: timezone, sleep: Sleep(night: bounds, metrics: minutes))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        let url = dir.appendingPathComponent("noche-para-tu-diario.json")
+        try JSONEncoder().encode(report).write(to: url, options: [.atomic, .completeFileProtection])
+        return url
+    }
+
     func json() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
