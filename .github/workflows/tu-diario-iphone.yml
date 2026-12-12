@@ -1,0 +1,53 @@
+name: Sueno Oura para iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: ['tu-diario-ios-*']
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar el motor Bluetooth y el analisis de sueno
+        uses: actions/checkout@v4
+        with:
+          repository: Th0rgal/open_oura
+          ref: ef5d6c3ac1b22e320a096dcfe4480fc10907ef6f
+          path: motor
+          persist-credentials: false
+      - run: |
+          cargo test --manifest-path motor/Cargo.toml --locked --workspace
+          cargo test --locked -p oura-core --lib
+      - name: Construir lector para dispositivo y simulador
+        run: |
+          brew install xcodegen
+          bash apps/ios/build-xcframework.sh
+          cd apps/ios/OuraApp
+          xcodegen generate --spec project-ci.yml
+      - name: Probar exportacion en iPhone simulado
+        working-directory: apps/ios/OuraApp
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")))')
+          xcodebuild test -scheme OuraApp -project OuraApp.xcodeproj -destination "id=$device" -parallel-testing-enabled NO -only-testing:OuraAppTests/DiaryNightTests CODE_SIGNING_ALLOWED=NO
+      - name: Empaquetar para firma personal en Windows
+        working-directory: apps/ios/OuraApp
+        run: |
+          xcodebuild archive -scheme OuraApp -project OuraApp.xcodeproj -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Diario.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          mkdir -p "$RUNNER_TEMP/paquete/Payload"
+          ditto "$RUNNER_TEMP/Diario.xcarchive/Products/Applications/OuraApp.app" "$RUNNER_TEMP/paquete/Payload/OuraApp.app"
+          cd "$RUNNER_TEMP/paquete"
+          test -x Payload/OuraApp.app/OuraApp
+          plutil -lint Payload/OuraApp.app/Info.plist
+          ditto -c -k --keepParent Payload Sueno-Oura.ipa
+          shasum -a 256 Sueno-Oura.ipa > SHA256.txt
+          unzip -tq Sueno-Oura.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sueno-Oura-iPhone
+          path: |
+            ${{ runner.temp }}/paquete/Sueno-Oura.ipa
+            ${{ runner.temp }}/paquete/SHA256.txt
+          if-no-files-found: error

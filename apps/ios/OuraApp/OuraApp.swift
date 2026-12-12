@@ -854,6 +854,11 @@ struct RootView: View {
         .fullScreenCover(item: $report) { sel in if let s { DayReportView(s: s, day: sel.day, tab: sel.sleep ? .sleep : .activity) } }
         .sheet(isPresented: $showAllDays) { if let s { AllDaysView(s: s) } }
         .onAppear(perform: applyLaunchArguments)
+        .onOpenURL { url in
+            if url.scheme == "tudiariosueno" && url.host == "sync" {
+                showSync = true
+            }
+        }
         .sheet(isPresented: $showSync) {
             SyncView(ring: ring, onSynced: refreshAfterSync, onReset: resetAndReload)
         }
